@@ -1,0 +1,66 @@
+name: Build package
+
+on:
+  push:
+    branches: [ main, 'claude/**' ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: OpenWrt ${{ matrix.release }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # OpenWrt 25.12+: пакеты .apk
+          - release: openwrt-25.12
+          # OpenWrt 24.10: пакеты .ipk (opkg)
+          - release: openwrt-24.10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Build with OpenWrt SDK
+        uses: openwrt/gh-action-sdk@v11
+        env:
+          ARCH: x86_64-${{ matrix.release }}
+          PACKAGES: luci-app-qr-generator
+          V: s
+
+      - name: Collect packages
+        run: |
+          mkdir -p dist
+          find bin/packages -type f \( -name 'luci-app-qr-generator*.apk' -o -name 'luci-app-qr-generator*.ipk' \) -exec cp -v {} dist/ \;
+          test -n "$(ls dist)"
+          cd dist && sha256sum * | tee SHA256SUMS-${{ matrix.release }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luci-app-qr-generator-${{ matrix.release }}
+          path: dist/*
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: SHA256SUMS
+        run: cd dist && rm -f SHA256SUMS-* && sha256sum *.apk *.ipk | tee SHA256SUMS
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
