@@ -1,64 +1,82 @@
-# Release source: QR Code Generator 1.2-r1
+# luci-app-qr-generator
 
-Отдельная исходная папка для сборки OpenWrt LuCI-пакета `luci-app-qr-generator` версии 1.2-r1.
+LuCI-приложение для OpenWrt: QR-коды для Wi-Fi точек доступа роутера, текста, ссылок, e-mail и визиток (vCard).
+Меню: **Службы → QR Code Generator**.
 
 ## Структура
 
-- Makefile — стандартный Makefile пакета LuCI (LUCI_TITLE, LUCI_DEPENDS, PKG_VERSION=1.2, PKG_RELEASE=1)
-- files/ — файлы, устанавливаемые в целевую систему:
-  - root/usr/share/rpcd/ucode/luci-qr-generator.uc — backend (ucode)
-  - root/usr/share/rpcd/acl.d/luci-app-qr-generator.json — ACL
-  - root/usr/share/luci/menu.d/luci-app-qr-generator.json — меню
-  - root/usr/libexec/qr-generate.sh — генерация QR через qrencode
-  - root/www/cgi-bin/qr-generate — CGI-скрипт генерации
-  - htdocs/luci-static/resources/view/qr-generator/*.js — frontend (text/email/url/wifi/vcard)
+```
+luci-app-qr-generator/
+├── Makefile                                   — пакет LuCI (PKG_VERSION=1.3, PKG_RELEASE=1)
+├── htdocs/luci-static/resources/
+│   ├── qr-generator/common.js                 — общий код (rpc, элементы формы, вывод результата)
+│   └── view/qr-generator/*.js                 — страницы: wifi, text, url, email, vcard
+└── root/usr/share/
+    ├── luci/menu.d/luci-app-qr-generator.json — меню
+    ├── rpcd/acl.d/luci-app-qr-generator.json  — права доступа
+    └── rpcd/ucode/luci-qr-generator.uc        — backend (ubus-объект luci.qr-generator)
+```
 
-## Что нужно для сборки
+Зависимости на роутере: `luci-base`, `qrencode`, `rpcd-mod-ucode`, `ucode-mod-fs`, `ucode-mod-uci`
+(ставятся автоматически).
 
-1. OpenWrt SDK — сборочная среда (обязательно):
-   - Ссылка: https://downloads.openwrt.org/
-   - Распаковка: SDK-артефакт распаковывается в отдельную директорию, например `/opt/openwrt-sdk`.
-2. LuCI (пакет `luci-base` + feed `luci`) — для сборки LuCI backend/frontend:
-   - Ссылка: https://github.com/openwrt/luci
-   - Распаковка: клонировать/скопировать в `<sdk>/feeds/luci`.
-3. qrencode — генерация QR:
-   - Ссылка: https://git.openwrt.org/?p=project/qrencode.git
-   - Пакет: `qrencode` (обычно уже входит в SDK feeds/base).
+## Готовые пакеты
 
-## Пошаговая сборка своей версии
+- Релизы: вкладка **Releases** репозитория (`.apk` для OpenWrt 25.12+, `.ipk` для 24.10, файл `SHA256SUMS`).
+- Сборки по каждому коммиту: вкладка **Actions** → workflow *Build package* → артефакты.
 
-1. Скопировать содержимое этой папки в свежий OpenWrt SDK:
+Пакет архитектурно-независимый (`_all`), подходит для любого роутера.
 
-   ```
-   cp -r /path/to/release/* /opt/openwrt-sdk/package/luci-app-qr-generator/
-   ```
+## Установка
 
-2. Сборка:
+OpenWrt 25.12 и новее (apk):
+
+```
+apk add --allow-untrusted /tmp/luci-app-qr-generator-1.3-r1.apk
+```
+
+OpenWrt 24.10 (opkg):
+
+```
+opkg install /tmp/luci-app-qr-generator_1.3-r1_all.ipk
+```
+
+После установки, если страница не появилась:
+
+```
+/etc/init.d/rpcd restart
+rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/
+```
+
+## Сборка в OpenWrt SDK
+
+1. Скачать и распаковать SDK для своей версии: https://downloads.openwrt.org/
+2. Подготовить фиды (нужен `luci` и `packages` для `qrencode`):
 
    ```
    cd /opt/openwrt-sdk
-   make package/luci-app-qr-generator/compile
+   ./scripts/feeds update -a
+   ./scripts/feeds install luci-base qrencode
    ```
 
-3. APK появится в:
+3. Скопировать пакет и собрать:
 
    ```
-   /opt/openwrt-sdk/bin/packages/<arch>/<target>/luci-app-qr-generator-1.2-r1.apk
+   cp -r /path/to/repo/luci-app-qr-generator package/
+   make defconfig
+   make package/luci-app-qr-generator/compile V=s
    ```
 
-4. Установка на устройство:
+4. Готовый пакет: `bin/packages/<arch>/base/luci-app-qr-generator*` (`.apk` или `.ipk`, в зависимости от версии SDK).
 
-   ```
-   apk add --allow-untrusted /tmp/luci-app-qr-generator-1.2-r1.apk
-   /etc/init.d/rpcd restart
-   rm -f /tmp/luci-indexcache.*
-   rm -rf /tmp/luci-modulecache/
-   ```
-
-## SHA256SUMS
-
-Файл `SHA256SUMS` (в корне репозитория) содержит хеш последнего релиза:
+## Выпуск релиза
 
 ```
-872aacce32a5c0e83c6682d068c2e36716b0c9a24f8fdf4cf9d1b3ff8fc7f2a8  luci-app-qr-generator-1.2-r1.apk
+git tag v1.3 && git push origin v1.3
 ```
+
+GitHub Actions соберёт пакеты для 24.10 и 25.12 и опубликует релиз с `SHA256SUMS`.
+
+## Изменения
+
+См. [CHANGELOG.md](CHANGELOG.md).
