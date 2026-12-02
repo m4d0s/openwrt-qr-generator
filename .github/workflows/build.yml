@@ -19,11 +19,11 @@ on:
 permissions:
   contents: read
 
-# Новый пуш в ту же ветку/PR отменяет устаревшую сборку;
-# релизные запуски (тег или Run workflow) не отменяются.
+# Новый пуш в тот же PR отменяет устаревшую сборку;
+# запуски на main, по тегу и Run workflow не отменяются.
 concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' && github.ref_type == 'branch' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -64,11 +64,17 @@ jobs:
           name: luci-app-qr-generator-${{ matrix.release }}
           path: dist/*
 
-  # Релиз публикуется при пуше тега v* или вручную:
-  # Actions → Build package → Run workflow → отметить «release».
+  # Релиз публикуется:
+  #  - автоматически после мержа PR в main, если версии из Makefile
+  #    (v<PKG_VERSION> или v<PKG_VERSION>-r<PKG_RELEASE>) ещё нет среди тегов;
+  #  - при пуше тега v*;
+  #  - вручную: Actions → Build package → Run workflow → отметить «release».
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release)
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && inputs.release)
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -76,6 +82,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Version and release notes
@@ -89,19 +96,29 @@ jobs:
           # Раздел CHANGELOG.md для этой версии («## 1.3-r1» … до следующего «## »)
           awk -v h="## ${ver}-r${rel}" '$0==h{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "luci-app-qr-generator ${ver}-r${rel}" > notes.md
+          publish=true
+          if [ "${GITHUB_EVENT_NAME}" = push ] && [ "${GITHUB_REF_TYPE}" = branch ] \
+             && git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+            publish=false
+            echo "::notice::Релиз ${tag} уже существует. Чтобы выпустить новый, поднимите PKG_VERSION или PKG_RELEASE в Makefile."
+          fi
+          echo "publish=${publish}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "name=luci-app-qr-generator ${ver}-r${rel}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}"; cat notes.md
 
       - uses: actions/download-artifact@v8
+        if: steps.meta.outputs.publish == 'true'
         with:
           path: dist
           merge-multiple: true
 
       - name: SHA256SUMS
+        if: steps.meta.outputs.publish == 'true'
         run: cd dist && rm -f SHA256SUMS-* && sha256sum *.apk *.ipk | tee SHA256SUMS
 
       - uses: softprops/action-gh-release@v3
+        if: steps.meta.outputs.publish == 'true'
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
