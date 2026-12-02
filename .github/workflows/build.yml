@@ -23,6 +23,8 @@ jobs:
   build:
     name: OpenWrt ${{ matrix.release }}
     runs-on: ubuntu-latest
+    # Обычно сборка идёт 3–6 минут; зависший раннер не должен висеть часами
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
