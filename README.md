@@ -71,11 +71,12 @@ rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/
 
 ## Выпуск релиза
 
-```
-git tag v1.3 && git push origin v1.3
-```
+1. Поднимите `PKG_VERSION`/`PKG_RELEASE` в `luci-app-qr-generator/Makefile` и добавьте раздел `## <версия>-r<релиз>` в `CHANGELOG.md`.
+2. На GitHub: **Actions → Build package → Run workflow**, ветка `main`, отметьте **release** (и при желании **draft**).
+3. Workflow соберёт пакеты для 24.10 и 25.12, создаст тег `v<PKG_VERSION>` и релиз с текстом из `CHANGELOG.md`,
+   `.apk`, `.ipk` и `SHA256SUMS`.
 
-GitHub Actions соберёт пакеты для 24.10 и 25.12 и опубликует релиз с `SHA256SUMS`.
+Альтернатива — пуш тега: `git tag v1.3 && git push origin v1.3`.
 
 ## Изменения
 
