@@ -181,7 +181,14 @@ const methods = {
 	},
 
 	generate_typed: {
-		args: { kind: 'text', content: '', size: 8, level: 'M' },
+		/*
+		 * Сигнатура аргументов для rpcd: значение задаёт ТИП, а не значение по умолчанию.
+		 * Для чисел rpcd читает само число как разрядность: 8 → INT8, 16 → INT16,
+		 * 64 → INT64, остальное → INT32. JSON-числа из LuCI приходят как INT32,
+		 * поэтому здесь обязательно 32: с прежним «size: 8» rpcd отклонял каждый
+		 * вызов с UBUS_STATUS_INVALID_ARGUMENT, и QR не создавался ни в одной вкладке.
+		 */
+		args: { kind: 'text', content: '', size: 32, level: 'M' },
 		call: function(request) {
 			let args = request.args ?? {};
 			let kind = args.kind ?? 'text';
@@ -226,7 +233,8 @@ const methods = {
 	},
 
 	wifi_generate: {
-		args: { id: '', size: 8, level: 'M' },
+		/* size: 32 — тип INT32, см. комментарий у generate_typed */
+		args: { id: '', size: 32, level: 'M' },
 		call: function(request) {
 			let args = request.args ?? {};
 			let id = args.id;

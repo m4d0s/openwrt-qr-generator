@@ -99,7 +99,8 @@ function listEditor(rows, placeholder, inputType, types, defaultType, addLabel) 
 			var children = [];
 
 			if (types) {
-				var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto; min-width:0; flex:0 0 auto' },
+				/* Ширины заданы явно: темы LuCI по-разному растягивают select/input */
+				var sel = E('select', { 'class': 'cbi-input-select', 'style': 'flex:0 0 9.5em; width:9.5em; min-width:0; max-width:45%; margin:0' },
 					types.map(function(t) { return E('option', { 'value': t[0] }, t[1]); }));
 				sel.value = row.type;
 				sel.addEventListener('change', function() { row.type = sel.value; });
@@ -107,10 +108,20 @@ function listEditor(rows, placeholder, inputType, types, defaultType, addLabel) 
 			}
 
 			var input = textInput(placeholder, inputType);
-			input.style.flex = '1 1 auto';
-			input.style.minWidth = '0';
+			input.style.cssText = 'flex:1 1 0; width:auto; min-width:0; max-width:none; margin:0';
+			if (inputType == 'tel') {
+				input.setAttribute('inputmode', 'tel');
+				input.setAttribute('autocomplete', 'tel');
+				/* В номере допустимы только цифры, пробел и + - ( ) , (запятая — пауза перед добавочным) */
+				input.addEventListener('input', function() {
+					var clean = input.value.replace(/[^0-9+\-() ,]/g, '');
+					if (clean !== input.value)
+						input.value = clean;
+				});
+			}
 			input.value = row.value;
 			input.addEventListener('input', function() { row.value = input.value; });
+			input.addEventListener('change', function() { row.value = input.value; });
 			children.push(input);
 
 			if (rows.length > 1)
@@ -121,13 +132,13 @@ function listEditor(rows, placeholder, inputType, types, defaultType, addLabel) 
 					'click': function(ev) { ev.preventDefault(); rows.splice(idx, 1); render(); }
 				}, '✕'));
 
-			box.appendChild(E('div', { 'style': 'display:flex; align-items:center; gap:6px; margin-bottom:6px; max-width:520px' }, children));
+			box.appendChild(E('div', { 'style': 'display:flex; flex-wrap:nowrap; align-items:center; gap:6px; margin-bottom:6px; width:100%; max-width:520px; box-sizing:border-box' }, children));
 		});
 
 		box.appendChild(E('button', {
 			'class': 'btn cbi-button cbi-button-add',
 			'click': function(ev) { ev.preventDefault(); rows.push({ type: defaultType, value: '' }); render(); }
-		}, '+ ' + addLabel));
+		}, '+ Добавить ' + addLabel));
 	}
 
 	render();
@@ -171,6 +182,13 @@ return view.extend({
 				org: org.value.trim(), title: title.value.trim(), note: note.value.trim(),
 				phones: phones, emails: emails, urls: urls
 			};
+
+			var badPhone = phones.filter(function(p) {
+				var v = p.value.trim();
+				return v && v.replace(/\D/g, '').length < 3;
+			})[0];
+			if (badPhone)
+				throw new Error('некорректный номер телефона: ' + badPhone.value.trim());
 
 			if (!c.last && !c.first)
 				throw new Error('укажите хотя бы фамилию или имя: без них телефоны не сохранят контакт.');
