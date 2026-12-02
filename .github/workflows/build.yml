@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Опубликовать релиз (тег v<PKG_VERSION> или v<PKG_VERSION>-r<PKG_RELEASE> создаётся автоматически)'
+        description: 'Опубликовать релиз (тег v<PKG_VERSION> создаётся автоматически)'
         type: boolean
         default: false
       draft:
