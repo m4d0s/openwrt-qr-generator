@@ -17,7 +17,7 @@ return view.extend({
 	},
 
 	render: function(available) {
-		var result = E('div', { 'class': 'alert-message', 'style': 'display:none; margin-top:15px' });
+		var result = E('div', { 'style': 'display:none' });
 		var to = E('input', { 'type': 'email', 'class': 'cbi-input-text', 'style': 'width:100%', 'placeholder': 'Адрес получателя' });
 		var subject = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:100%', 'placeholder': 'Тема' });
 		var body = E('textarea', { 'class': 'cbi-input-textarea', 'style': 'width:100%; min-height:100px', 'placeholder': 'Текст письма' });
@@ -37,7 +37,7 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, 'Электронная почта'),
-			E('p', {}, 'QR-код со ссылкой mailto для быстрого написания письма.'),
+			E('div', { 'class': 'cbi-map-descr' }, 'QR-код со ссылкой mailto для быстрого написания письма.'),
 			qrc.statusWarning(available),
 			E('div', { 'class': 'cbi-section' }, [
 				qrc.field('Получатель', to),
@@ -45,7 +45,7 @@ return view.extend({
 				qrc.field('Текст письма', body),
 				qrc.field('Размер', size),
 				qrc.field('Коррекция ошибок', level),
-				E('div', { 'style': 'margin-top:20px' }, [ button ]),
+				E('div', { 'class': 'cbi-page-actions' }, [ button ]),
 				result
 			])
 		]);

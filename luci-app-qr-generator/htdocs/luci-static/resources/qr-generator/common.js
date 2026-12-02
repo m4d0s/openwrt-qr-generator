@@ -5,8 +5,10 @@
 
 /*
  * Общий код страниц QR Code Generator.
- * Все запросы идут через LuCI rpc (с сессией пользователя и проверкой ACL),
- * без самодельных fetch('/ubus') и без неавторизованного CGI.
+ *
+ * Все запросы идут через LuCI rpc (с сессией пользователя и проверкой ACL).
+ * Роутер возвращает только матрицу QR-кода (строки из '0'/'1'),
+ * а SVG/PNG рисуются здесь, в браузере: это компактно, быстро и без искажений.
  */
 
 var callStatus = rpc.declare({
@@ -33,8 +35,12 @@ var callWifiGenerate = rpc.declare({
 	params: [ 'id', 'size', 'level' ]
 });
 
-var PRE_STYLE = 'text-align:left; margin:10px 0 0 0; padding:8px; background:rgba(127,127,127,.12); ' +
-	'border:1px solid rgba(127,127,127,.35); max-height:150px; overflow:auto; white-space:pre-wrap; word-break:break-all';
+/* Обязательное «тихое» поле вокруг QR-кода, в модулях */
+var MARGIN = 4;
+
+var PRE_STYLE = 'margin:6px 0 0 0; padding:8px 10px; font-size:12px; line-height:1.45; ' +
+	'background:rgba(127,127,127,.08); border:1px solid rgba(127,127,127,.3); border-radius:3px; ' +
+	'max-height:220px; overflow:auto; white-space:pre-wrap; word-break:break-all; color:inherit';
 
 function errorText(err) {
 	if (err == null)
@@ -44,21 +50,40 @@ function errorText(err) {
 	return err.message || String(err);
 }
 
-function svgDataUrl(b64) {
-	return 'data:image/svg+xml;base64,' + b64;
+function isMatrix(m) {
+	return Array.isArray(m) && m.length >= 21 && m.every(function(row) {
+		return typeof row === 'string' && row.length === m.length;
+	});
 }
 
-function downloadData(name, mime, data, isBase64) {
-	var bytes;
+/* SVG: один <path> из горизонтальных отрезков, без швов между модулями */
+function matrixToSvg(matrix, scale) {
+	var n = matrix.length, total = n + 2 * MARGIN, px = total * scale, d = [];
 
-	if (isBase64) {
-		var bin = atob(data);
-		bytes = new Uint8Array(bin.length);
-		for (var i = 0; i < bin.length; i++)
-			bytes[i] = bin.charCodeAt(i);
+	for (var y = 0; y < n; y++) {
+		var row = matrix[y];
+		for (var x = 0; x < n; x++) {
+			if (row.charAt(x) !== '1')
+				continue;
+			var start = x;
+			while (x < n && row.charAt(x) === '1')
+				x++;
+			d.push('M' + (start + MARGIN) + ' ' + (y + MARGIN) + 'h' + (x - start) + 'v1h-' + (x - start) + 'z');
+		}
 	}
 
-	var blob = new Blob([ isBase64 ? bytes : data ], { type: mime });
+	return '<?xml version="1.0" encoding="UTF-8"?>\n' +
+		'<svg xmlns="http://www.w3.org/2000/svg" width="' + px + '" height="' + px + '" ' +
+		'viewBox="0 0 ' + total + ' ' + total + '" shape-rendering="crispEdges">' +
+		'<rect width="' + total + '" height="' + total + '" fill="#fff"/>' +
+		'<path fill="#000" d="' + d.join('') + '"/></svg>\n';
+}
+
+function svgDataUrl(svg) {
+	return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+function downloadBlob(name, blob) {
 	var url = URL.createObjectURL(blob);
 	var a = E('a', { 'href': url, 'download': name, 'style': 'display:none' });
 
@@ -66,6 +91,37 @@ function downloadData(name, mime, data, isBase64) {
 	a.click();
 	document.body.removeChild(a);
 	window.setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+}
+
+function downloadData(name, mime, data) {
+	downloadBlob(name, new Blob([ data ], { type: mime }));
+}
+
+function downloadPng(name, matrix, scale) {
+	var n = matrix.length, total = n + 2 * MARGIN;
+	var canvas = document.createElement('canvas');
+
+	canvas.width = canvas.height = total * scale;
+
+	var ctx = canvas.getContext('2d');
+	ctx.fillStyle = '#fff';
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	ctx.fillStyle = '#000';
+
+	for (var y = 0; y < n; y++)
+		for (var x = 0; x < n; x++)
+			if (matrix[y].charAt(x) === '1')
+				ctx.fillRect((x + MARGIN) * scale, (y + MARGIN) * scale, scale, scale);
+
+	canvas.toBlob(function(blob) { downloadBlob(name, blob); }, 'image/png');
+}
+
+function selectOf(values, def, label) {
+	var sel = E('select', { 'class': 'cbi-input-select' }, values.map(function(v) {
+		return E('option', { 'value': String(v[0]) }, v[1]);
+	}));
+	sel.value = String(def);
+	return sel;
 }
 
 return baseclass.extend({
@@ -87,29 +143,34 @@ return baseclass.extend({
 	},
 
 	errorText: errorText,
-	svgDataUrl: svgDataUrl,
+	isMatrix: isMatrix,
+	matrixToSvg: matrixToSvg,
 	downloadData: downloadData,
 
+	/* Размер одного модуля в пикселях: влияет на картинку на экране и PNG */
 	sizeSelect: function() {
-		var sel = E('select', { 'class': 'cbi-input-select' }, [ 1, 2, 4, 6, 8, 10, 12, 16, 20 ].map(function(n) {
-			return E('option', { 'value': String(n) }, String(n));
-		}));
-		sel.value = '8';
-		return sel;
+		return selectOf([ 2, 3, 4, 5, 6, 8, 10, 12, 16, 20 ].map(function(n) {
+			return [ n, n + ' px на модуль' ];
+		}), 6);
 	},
 
 	levelSelect: function() {
-		var sel = E('select', { 'class': 'cbi-input-select' }, [ 'L', 'M', 'Q', 'H' ].map(function(n) {
-			return E('option', { 'value': n }, n);
-		}));
-		sel.value = 'M';
-		return sel;
+		return selectOf([
+			[ 'L', 'L — 7%, максимум данных' ],
+			[ 'M', 'M — 15%' ],
+			[ 'Q', 'Q — 25%' ],
+			[ 'H', 'H — 30%, самый надёжный' ]
+		], 'M');
 	},
 
-	field: function(title, node) {
-		return E('div', { 'style': 'margin-top:15px' }, [
-			E('label', { 'class': 'cbi-value-title', 'style': 'display:block; float:none; width:auto' }, title),
-			node
+	/* Строка формы в стандартной разметке LuCI (как в настройках роутера) */
+	field: function(title, node, description) {
+		return E('div', { 'class': 'cbi-value' }, [
+			E('label', { 'class': 'cbi-value-title' }, title),
+			E('div', { 'class': 'cbi-value-field' }, [
+				node,
+				description ? E('div', { 'class': 'cbi-value-description' }, description) : ''
+			])
 		]);
 	},
 
@@ -121,37 +182,59 @@ return baseclass.extend({
 			'Пакет qrencode не установлен: выполните «apk add qrencode» (или «opkg install qrencode»).');
 	},
 
-	/* Блок с картинкой, текстом кода и кнопками скачивания */
-	resultNodes: function(image, content, fileBase, extraButtons) {
+	/* Карточка результата: картинка слева, данные и кнопки справа */
+	resultNodes: function(matrix, content, fileBase, scale, extraButtons, details) {
+		var svg = matrixToSvg(matrix, scale);
+		var px = (matrix.length + 2 * MARGIN) * scale;
+
 		var buttons = [
 			E('button', {
+				'class': 'btn cbi-button cbi-button-action',
+				'click': function(ev) { ev.preventDefault(); downloadPng(fileBase + '.png', matrix, scale); }
+			}, 'Скачать PNG'),
+			' ',
+			E('button', {
 				'class': 'btn cbi-button',
-				'click': function() { downloadData(fileBase + '.svg', 'image/svg+xml', image, true); }
+				'click': function(ev) { ev.preventDefault(); downloadData(fileBase + '.svg', 'image/svg+xml', svg); }
 			}, 'Скачать SVG')
-		].concat(extraButtons || []);
+		];
+
+		(extraButtons || []).forEach(function(b) { buttons.push(' ', b); });
 
 		return [
-			E('img', {
-				'src': svgDataUrl(image),
-				'alt': 'QR',
-				'style': 'display:block; width:220px; max-width:100%; height:auto; margin:10px auto; background:#fff; image-rendering:pixelated'
-			}),
-			E('div', { 'style': 'text-align:left' }, [
-				E('b', {}, 'QR-код:'),
-				E('pre', { 'style': PRE_STYLE }, [ E('code', {}, content) ])
-			]),
-			E('div', { 'class': 'right', 'style': 'margin-top:10px' }, buttons)
+			E('div', { 'style': 'display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start' }, [
+				E('div', { 'style': 'flex:0 0 auto; max-width:100%' }, [
+					E('img', {
+						'src': svgDataUrl(svg),
+						'alt': 'QR-код',
+						'width': px,
+						'height': px,
+						'style': 'display:block; max-width:100%; height:auto; background:#fff; border:1px solid rgba(127,127,127,.3)'
+					}),
+					E('div', { 'style': 'font-size:11px; opacity:.7; margin-top:4px; text-align:center' },
+						matrix.length + '×' + matrix.length + ' модулей, ' + px + '×' + px + ' px')
+				]),
+				E('div', { 'style': 'flex:1 1 280px; min-width:0' }, [
+					details || '',
+					E('div', { 'style': 'font-weight:bold; margin-top:4px' }, 'Содержимое QR-кода:'),
+					E('pre', { 'style': PRE_STYLE }, content),
+					E('div', { 'style': 'margin-top:10px' }, buttons)
+				])
+			])
 		];
 	},
 
-	/* Показ результата/ошибки в контейнере alert-message */
+	/* Показ результата (карточка) или ошибки (alert) */
 	showResult: function(box, ok, title, nodes) {
 		box.style.display = '';
-		box.className = 'alert-message ' + (ok ? 'success' : 'error');
+		box.className = ok ? 'cbi-section' : 'alert-message error';
+		box.style.marginTop = '20px';
 		while (box.firstChild)
 			box.removeChild(box.firstChild);
-		box.appendChild(E('p', {}, title));
+		box.appendChild(ok ? E('h3', {}, title) : E('p', {}, title));
 		(nodes || []).forEach(function(n) { box.appendChild(n); });
+		if (ok && box.scrollIntoView)
+			box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 	},
 
 	/* Общий обработчик кнопки «Создать QR-код» */
@@ -174,11 +257,12 @@ return baseclass.extend({
 			button.textContent = 'Создание...';
 
 			self.generate(req.kind, req.content, req.size, req.level).then(function(r) {
-				if (!r || !r.ok || !r.image)
+				if (!r || !r.ok || !isMatrix(r.matrix))
 					throw new Error((r && r.error) || 'Не удалось создать QR-код');
 
 				self.showResult(box, true, 'Контекст QR-кода: ' + req.context,
-					self.resultNodes(r.image, r.content || req.content, req.fileBase || ('qr-' + req.kind), req.extraButtons));
+					self.resultNodes(r.matrix, r.content || req.content, req.fileBase || ('qr-' + req.kind),
+						req.size, req.extraButtons, req.details));
 			}).catch(function(e) {
 				self.showResult(box, false, 'Ошибка: ' + errorText(e));
 			}).finally(function() {

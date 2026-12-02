@@ -31,18 +31,26 @@ function parse_level(v) {
 	return (type(level) == 'string' && index(LEVELS, level) != -1) ? level : null;
 }
 
-function qrencode(content, size, level) {
+/*
+ * Возвращает матрицу QR-кода: массив строк из '0'/'1' (1 — тёмный модуль),
+ * без поля (quiet zone). Картинку (SVG/PNG) рисует браузер.
+ *
+ * Раньше бэкенд отдавал SVG от qrencode, где каждый модуль — отдельный <rect>:
+ * для визитки это ~65 КБ, для длинного текста ~900 КБ (1.2 МБ в base64),
+ * что упиралось в лимиты ubus/rpcd и долго обрабатывалось на роутере,
+ * а при уменьшении в браузере модули «рвались». Матрица версии 40 — ~31 КБ.
+ */
+function qrencode(content, level) {
 	if (!access(QRENCODE, 'x'))
 		return { ok: false, error: 'Пакет qrencode не установлен' };
 
 	/*
 	 * Команда передаётся строкой (через /bin/sh -c), а не массивом:
 	 * массивная форма popen() есть только в свежих версиях ucode.
-	 * Все пользовательские данные экранируются shell_quote(),
-	 * размер и уровень предварительно проверены.
+	 * Пользовательские данные экранируются shell_quote(), уровень проверен.
 	 */
-	let cmd = sprintf('%s -t SVG -o - -s %d -l %s -- %s 2>/dev/null',
-		QRENCODE, size, level, shell_quote(content));
+	let cmd = sprintf('%s -t ASCII -m 0 -l %s -- %s 2>/dev/null',
+		QRENCODE, level, shell_quote(content));
 
 	let proc = popen(cmd, 'r');
 	if (!proc)
@@ -51,10 +59,30 @@ function qrencode(content, size, level) {
 	let out = proc.read('all');
 	let code = proc.close();
 
-	if ((type(code) == 'int' && code != 0) || type(out) != 'string' || index(out, '<svg') == -1)
+	if ((type(code) == 'int' && code != 0) || type(out) != 'string' || !length(out))
 		return { ok: false, error: 'qrencode не смог создать QR-код (возможно, данных слишком много для выбранного уровня коррекции)' };
 
-	return { ok: true, image: b64enc(out) };
+	let rows = [];
+	for (let line in split(out, '\n')) {
+		if (line == '')
+			continue;
+		/* В режиме ASCII один модуль — два символа: '##' или '  ' */
+		let row = '';
+		for (let i = 0; i + 1 < length(line); i += 2)
+			row += (substr(line, i, 1) == '#') ? '1' : '0';
+		push(rows, row);
+	}
+
+	let n = length(rows);
+	if (n < 21 || (n - 17) % 4 != 0)
+		return { ok: false, error: 'qrencode вернул некорректные данные' };
+
+	/* Строки с хвостовыми пробелами могли обрезаться — дополняем до квадрата */
+	for (let i = 0; i < n; i++)
+		while (length(rows[i]) < n)
+			rows[i] += '0';
+
+	return { ok: true, matrix: rows };
 }
 
 function check_content(content) {
@@ -172,11 +200,11 @@ const methods = {
 			if (err)
 				return { ok: false, error: err };
 
-			let r = qrencode(content, size, level);
+			let r = qrencode(content, level);
 			if (!r.ok)
 				return r;
 
-			return { ok: true, kind: kind, image: r.image, content: content };
+			return { ok: true, kind: kind, matrix: r.matrix, content: content };
 		}
 	},
 
@@ -224,11 +252,11 @@ const methods = {
 			if (wp.error)
 				return { ok: false, error: wp.error };
 
-			let r = qrencode(wp.payload, size, level);
+			let r = qrencode(wp.payload, level);
 			if (!r.ok)
 				return r;
 
-			return { ok: true, ssid: wp.ssid, encryption: wp.encryption, image: r.image, content: wp.payload };
+			return { ok: true, ssid: wp.ssid, encryption: wp.encryption, matrix: r.matrix, content: wp.payload };
 		}
 	}
 };

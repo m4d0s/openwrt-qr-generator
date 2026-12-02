@@ -8,7 +8,7 @@ return view.extend({
 	},
 
 	render: function(available) {
-		var result = E('div', { 'class': 'alert-message', 'style': 'display:none; margin-top:15px' });
+		var result = E('div', { 'style': 'display:none' });
 		var url = E('input', {
 			'type': 'text',
 			'class': 'cbi-input-text',
@@ -31,13 +31,13 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, 'Ссылка'),
-			E('p', {}, 'QR-код из веб-ссылки. Если схема не указана, добавляется https://.'),
+			E('div', { 'class': 'cbi-map-descr' }, 'QR-код из веб-ссылки. Если схема не указана, добавляется https://.'),
 			qrc.statusWarning(available),
 			E('div', { 'class': 'cbi-section' }, [
 				qrc.field('Ссылка', url),
 				qrc.field('Размер', size),
 				qrc.field('Коррекция ошибок', level),
-				E('div', { 'style': 'margin-top:20px' }, [ button ]),
+				E('div', { 'class': 'cbi-page-actions' }, [ button ]),
 				result
 			])
 		]);
