@@ -8,7 +8,7 @@ return view.extend({
 	},
 
 	render: function(available) {
-		var result = E('div', { 'class': 'alert-message', 'style': 'display:none; margin-top:15px' });
+		var result = E('div', { 'style': 'display:none' });
 		var content = E('textarea', {
 			'class': 'cbi-input-textarea',
 			'style': 'width:100%; min-height:120px',
@@ -27,13 +27,13 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, 'Текст'),
-			E('p', {}, 'QR-код из произвольного текста.'),
+			E('div', { 'class': 'cbi-map-descr' }, 'QR-код из произвольного текста.'),
 			qrc.statusWarning(available),
 			E('div', { 'class': 'cbi-section' }, [
 				qrc.field('Текст', content),
 				qrc.field('Размер', size),
 				qrc.field('Коррекция ошибок', level),
-				E('div', { 'style': 'margin-top:20px' }, [ button ]),
+				E('div', { 'class': 'cbi-page-actions' }, [ button ]),
 				result
 			])
 		]);

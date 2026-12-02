@@ -2,14 +2,25 @@
 'require view';
 'require qr-generator.common as qrc';
 
-var PHONE_TYPES = [ [ 'CELL', 'Мобильный' ], [ 'HOME', 'Домашний' ], [ 'WORK', 'Рабочий' ], [ 'FAX', 'Факс' ] ];
+var PHONE_TYPES = [ [ 'CELL', 'Мобильный' ], [ 'WORK', 'Рабочий' ], [ 'HOME', 'Домашний' ], [ 'FAX', 'Факс' ] ];
+var EMAIL_TYPES = [ [ 'WORK', 'Рабочий' ], [ 'HOME', 'Личный' ] ];
 
-/* Экранирование значений: 3.0/4.0 — RFC 2426/6350, 2.1 — только «;» */
+var BS = String.fromCharCode(92);	/* обратный слеш */
+
+/*
+ * Экранирование значений vCard.
+ * 3.0/4.0 (RFC 2426/6350): \ ; , и перевод строки.
+ * 2.1: только ; (запятая и \ там не служебные), переводы строк заменяются пробелом.
+ */
 function esc(version, value) {
 	value = String(value).replace(/\r\n|\r|\n/g, '\n');
 	if (version == '2.1')
-		return value.replace(/;/g, '\;').replace(/\n/g, ' ');
-	return value.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
+		return value.split(';').join(BS + ';').replace(/\n/g, ' ');
+	return value
+		.split(BS).join(BS + BS)
+		.split(';').join(BS + ';')
+		.split(',').join(BS + ',')
+		.split('\n').join(BS + 'n');
 }
 
 /* В vCard 2.1 не-ASCII текст требует явной кодировки */
@@ -17,44 +28,47 @@ function charset(version, value) {
 	return (version == '2.1' && /[^\x00-\x7f]/.test(value)) ? ';CHARSET=UTF-8' : '';
 }
 
-function buildVCard(version, fn, org, phones, emails, urls) {
+function prop(version, name, value) {
+	return name + charset(version, value) + ':' + value;
+}
+
+function buildVCard(version, c) {
 	var lines = [ 'BEGIN:VCARD', 'VERSION:' + version ];
+	var fn = [ c.last, c.first, c.middle ].filter(Boolean).join(' ');
 
-	if (fn) {
-		/* N обязателен в 2.1/3.0: всё ФИО кладём в фамилию, чтобы не гадать порядок */
-		lines.push('N' + charset(version, fn) + ':' + esc(version, fn) + ';;;;');
-		lines.push('FN' + charset(version, fn) + ':' + esc(version, fn));
-	}
-	else if (version != '4.0') {
-		lines.push('N:;;;;');
-	}
+	/* N: Фамилия;Имя;Отчество;Префикс;Суффикс — каждая часть экранируется отдельно */
+	var n = [ c.last, c.first, c.middle, '', '' ].map(function(p) { return esc(version, p); }).join(';');
+	lines.push(prop(version, 'N', n));
+	lines.push(prop(version, 'FN', esc(version, fn)));
 
-	if (org)
-		lines.push('ORG' + charset(version, org) + ':' + esc(version, org));
+	if (c.org)
+		lines.push(prop(version, 'ORG', esc(version, c.org)));
+	if (c.title)
+		lines.push(prop(version, 'TITLE', esc(version, c.title)));
 
-	phones.forEach(function(p) {
+	c.phones.forEach(function(p) {
 		var v = p.value.trim();
 		if (!v) return;
 		if (version == '2.1')
 			lines.push('TEL;' + p.type + ':' + v);
 		else if (version == '3.0')
-			lines.push('TEL;TYPE=' + p.type + ':' + esc(version, v));
+			lines.push('TEL;TYPE=' + p.type + (p.type == 'CELL' ? ',VOICE' : '') + ':' + esc(version, v));
 		else
 			lines.push('TEL;VALUE=uri;TYPE=' + p.type.toLowerCase() + ':tel:' + v.replace(/[^0-9+*#,;]/g, ''));
 	});
 
-	emails.forEach(function(e) {
+	c.emails.forEach(function(e) {
 		var v = e.value.trim();
 		if (!v) return;
 		if (version == '2.1')
 			lines.push('EMAIL;INTERNET:' + v);
 		else if (version == '3.0')
-			lines.push('EMAIL;TYPE=INTERNET:' + esc(version, v));
+			lines.push('EMAIL;TYPE=INTERNET,' + e.type + ':' + esc(version, v));
 		else
-			lines.push('EMAIL:' + esc(version, v));
+			lines.push('EMAIL;TYPE=' + e.type.toLowerCase() + ':' + esc(version, v));
 	});
 
-	urls.forEach(function(u) {
+	c.urls.forEach(function(u) {
 		var v = u.value.trim();
 		if (!v) return;
 		if (!/^[a-z][a-z0-9+.\-]*:/i.test(v))
@@ -62,13 +76,20 @@ function buildVCard(version, fn, org, phones, emails, urls) {
 		lines.push('URL:' + v);
 	});
 
+	if (c.note)
+		lines.push(prop(version, 'NOTE', esc(version, c.note)));
+
 	lines.push('END:VCARD');
 	return lines.join('\r\n');
 }
 
-/* Редактируемый список строк: значения сохраняются в rows при вводе */
-function listEditor(rows, placeholder, inputType, types, defaultType) {
-	var box = E('div', { 'style': 'margin-top:5px' });
+function textInput(placeholder, type) {
+	return E('input', { 'type': type || 'text', 'class': 'cbi-input-text', 'placeholder': placeholder });
+}
+
+/* Редактируемый список: значения сохраняются в rows при вводе */
+function listEditor(rows, placeholder, inputType, types, defaultType, addLabel) {
+	var box = E('div');
 
 	function render() {
 		while (box.firstChild)
@@ -78,30 +99,35 @@ function listEditor(rows, placeholder, inputType, types, defaultType) {
 			var children = [];
 
 			if (types) {
-				var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto' },
+				var sel = E('select', { 'class': 'cbi-input-select', 'style': 'width:auto; min-width:0; flex:0 0 auto' },
 					types.map(function(t) { return E('option', { 'value': t[0] }, t[1]); }));
 				sel.value = row.type;
 				sel.addEventListener('change', function() { row.type = sel.value; });
 				children.push(sel);
 			}
 
-			var input = E('input', { 'type': inputType, 'class': 'cbi-input-text', 'style': 'flex:1; min-width:0', 'placeholder': placeholder });
+			var input = textInput(placeholder, inputType);
+			input.style.flex = '1 1 auto';
+			input.style.minWidth = '0';
 			input.value = row.value;
 			input.addEventListener('input', function() { row.value = input.value; });
 			children.push(input);
 
-			children.push(E('button', {
-				'class': 'btn cbi-button cbi-button-remove',
-				'click': function(ev) { ev.preventDefault(); rows.splice(idx, 1); render(); }
-			}, 'Удалить'));
+			if (rows.length > 1)
+				children.push(E('button', {
+					'class': 'btn cbi-button cbi-button-remove',
+					'title': 'Удалить',
+					'style': 'flex:0 0 auto',
+					'click': function(ev) { ev.preventDefault(); rows.splice(idx, 1); render(); }
+				}, '✕'));
 
-			box.appendChild(E('div', { 'style': 'display:flex; align-items:center; gap:8px; margin-bottom:8px' }, children));
+			box.appendChild(E('div', { 'style': 'display:flex; align-items:center; gap:6px; margin-bottom:6px; max-width:520px' }, children));
 		});
 
 		box.appendChild(E('button', {
 			'class': 'btn cbi-button cbi-button-add',
 			'click': function(ev) { ev.preventDefault(); rows.push({ type: defaultType, value: '' }); render(); }
-		}, '+ Добавить'));
+		}, '+ ' + addLabel));
 	}
 
 	render();
@@ -114,47 +140,64 @@ return view.extend({
 	},
 
 	render: function(available) {
-		var result = E('div', { 'class': 'alert-message', 'style': 'display:none; margin-top:15px' });
+		var result = E('div', { 'style': 'display:none' });
 
-		var versionSelect = E('select', { 'class': 'cbi-input-select', 'style': 'max-width:320px' },
-			[ '2.1', '3.0', '4.0' ].map(function(v) { return E('option', { 'value': v }, v); }));
+		var versionSelect = E('select', { 'class': 'cbi-input-select' }, [
+			E('option', { 'value': '3.0' }, '3.0 — рекомендуется'),
+			E('option', { 'value': '4.0' }, '4.0'),
+			E('option', { 'value': '2.1' }, '2.1 — для старых телефонов')
+		]);
 		versionSelect.value = '3.0';
 
-		var fnInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:100%', 'placeholder': 'Иван Иванов' });
-		var orgInput = E('input', { 'type': 'text', 'class': 'cbi-input-text', 'style': 'width:100%', 'placeholder': 'ООО «Ромашка»' });
+		var last = textInput('Иванов');
+		var first = textInput('Иван');
+		var middle = textInput('Иванович');
+		var org = textInput('ООО «Ромашка»');
+		var title = textInput('Менеджер');
+		var note = E('textarea', { 'class': 'cbi-input-textarea', 'rows': 2, 'placeholder': 'Необязательно' });
 
-		var phoneRows = [ { type: 'CELL', value: '' } ];
-		var emailRows = [ { type: '', value: '' } ];
-		var urlRows = [ { type: '', value: '' } ];
+		var phones = [ { type: 'CELL', value: '' } ];
+		var emails = [ { type: 'WORK', value: '' } ];
+		var urls = [ { type: '', value: '' } ];
 
 		var size = qrc.sizeSelect();
 		var level = qrc.levelSelect();
-		var button = E('button', { 'class': 'btn cbi-button cbi-button-action' }, 'Создать QR-код');
+		var button = E('button', { 'class': 'btn cbi-button cbi-button-action important' }, 'Создать QR-код');
 
 		qrc.bindGenerate(button, result, function() {
 			var version = versionSelect.value;
-			var fn = fnInput.value.trim();
-			var org = orgInput.value.trim();
+			var c = {
+				last: last.value.trim(), first: first.value.trim(), middle: middle.value.trim(),
+				org: org.value.trim(), title: title.value.trim(), note: note.value.trim(),
+				phones: phones, emails: emails, urls: urls
+			};
 
-			if (!fn)
-				throw new Error('заполните поле ФИО (FN): без него визитку не примут многие телефоны.');
+			if (!c.last && !c.first)
+				throw new Error('укажите хотя бы фамилию или имя: без них телефоны не сохранят контакт.');
 
-			var content = buildVCard(version, fn, org, phoneRows, emailRows, urlRows);
+			var content = buildVCard(version, c);
 			var bytes = new TextEncoder().encode(content).length;
 			if (bytes > 2953)
 				throw new Error('визитка занимает ' + bytes + ' байт, а QR-код вмещает не более 2953.');
+
+			var name = [ c.last, c.first, c.middle ].filter(Boolean).join(' ');
+			var file = 'contact-' + name.replace(/[^\wа-яё.-]+/gi, '_');
 
 			return {
 				kind: 'vcard',
 				content: content,
 				size: +size.value,
 				level: level.value,
-				context: 'Визитка' + (fn ? ': ' + fn : ''),
-				fileBase: 'contact',
+				context: 'Визитка ' + name,
+				fileBase: file,
+				details: E('p', { 'style': 'margin:0 0 6px 0' }, [
+					E('b', {}, name), c.title || c.org ? E('br') : '',
+					[ c.title, c.org ].filter(Boolean).join(', ')
+				]),
 				extraButtons: [
 					E('button', {
 						'class': 'btn cbi-button',
-						'click': function() { qrc.downloadData('contact.vcf', 'text/vcard;charset=utf-8', content, false); }
+						'click': function(ev) { ev.preventDefault(); qrc.downloadData(file + '.vcf', 'text/vcard;charset=utf-8', content); }
 					}, 'Скачать .vcf')
 				]
 			};
@@ -162,20 +205,35 @@ return view.extend({
 
 		return E('div', { 'class': 'cbi-map' }, [
 			E('h2', {}, 'Визитка'),
-			E('p', {}, 'QR-код визитки vCard со списком контактов: ФИО, телефоны, e-mail и сайты.'),
+			E('div', { 'class': 'cbi-map-descr' }, 'QR-код с контактом vCard: после сканирования телефон предложит сохранить контакт.'),
 			qrc.statusWarning(available),
+
 			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, 'Контакт'),
+				qrc.field('Фамилия', last),
+				qrc.field('Имя', first),
+				qrc.field('Отчество', middle),
+				qrc.field('Организация', org),
+				qrc.field('Должность', title)
+			]),
+
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, 'Связь'),
+				qrc.field('Телефоны', listEditor(phones, '+7 900 123-45-67', 'tel', PHONE_TYPES, 'CELL', 'телефон')),
+				qrc.field('E-mail', listEditor(emails, 'ivan@example.com', 'email', EMAIL_TYPES, 'WORK', 'e-mail')),
+				qrc.field('Сайты', listEditor(urls, 'example.com', 'url', null, '', 'сайт')),
+				qrc.field('Заметка', note)
+			]),
+
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, 'Параметры QR-кода'),
 				qrc.field('Версия vCard', versionSelect),
-				qrc.field('ФИО', fnInput),
-				qrc.field('Организация', orgInput),
-				qrc.field('Телефоны', listEditor(phoneRows, 'Номер телефона', 'tel', PHONE_TYPES, 'CELL')),
-				qrc.field('Электронные почты', listEditor(emailRows, 'E-mail', 'email', null, '')),
-				qrc.field('Сайты', listEditor(urlRows, 'https://example.com', 'url', null, '')),
 				qrc.field('Размер', size),
-				qrc.field('Коррекция ошибок', level),
-				E('div', { 'style': 'margin-top:20px' }, [ button ]),
-				result
-			])
+				qrc.field('Коррекция ошибок', level, 'Чем выше уровень, тем крупнее код, но тем лучше он читается при повреждении.')
+			]),
+
+			E('div', { 'class': 'cbi-page-actions' }, [ button ]),
+			result
 		]);
 	},
 
