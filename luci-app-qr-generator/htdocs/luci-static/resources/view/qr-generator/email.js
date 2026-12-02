@@ -3,7 +3,7 @@
 'require qr-generator.common as qrc';
 
 function mailto(to, subject, body) {
-	var url = 'mailto:' + encodeURI(to || '');
+	var url = 'mailto:' + encodeURI(to || '').replace(/[#?&]/g, encodeURIComponent);
 	var q = [];
 	if (subject) q.push('subject=' + encodeURIComponent(subject));
 	if (body) q.push('body=' + encodeURIComponent(body.replace(/\r?\n/g, '\r\n')));

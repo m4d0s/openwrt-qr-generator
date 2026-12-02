@@ -9,7 +9,6 @@ PKG_VERSION:=1.3
 PKG_RELEASE:=1
 
 PKG_LICENSE:=MIT
-PKG_LICENSE_FILES:=LICENSE
 
 LUCI_TITLE:=LuCI QR Code Generator (Wi-Fi, text, URL, e-mail, vCard)
 LUCI_DEPENDS:=+luci-base +qrencode +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci

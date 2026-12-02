@@ -70,7 +70,8 @@ function downloadData(name, mime, data, isBase64) {
 
 return baseclass.extend({
 	status: function() {
-		return callStatus().catch(function() { return false; });
+		/* null — статус неизвестен (ошибка RPC), предупреждение не показываем */
+		return callStatus().catch(function() { return null; });
 	},
 
 	generate: function(kind, content, size, level) {

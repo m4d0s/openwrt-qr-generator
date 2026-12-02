@@ -56,7 +56,10 @@ function buildVCard(version, fn, org, phones, emails, urls) {
 
 	urls.forEach(function(u) {
 		var v = u.value.trim();
-		if (v) lines.push('URL:' + v);
+		if (!v) return;
+		if (!/^[a-z][a-z0-9+.\-]*:/i.test(v))
+			v = 'https://' + v;
+		lines.push('URL:' + v);
 	});
 
 	lines.push('END:VCARD');
@@ -133,13 +136,10 @@ return view.extend({
 			var fn = fnInput.value.trim();
 			var org = orgInput.value.trim();
 
-			if (version != '2.1' && !fn)
-				throw new Error('для vCard ' + version + ' обязательно поле ФИО (FN).');
+			if (!fn)
+				throw new Error('заполните поле ФИО (FN): без него визитку не примут многие телефоны.');
 
 			var content = buildVCard(version, fn, org, phoneRows, emailRows, urlRows);
-			if (content == buildVCard(version, '', '', [], [], []))
-				throw new Error('заполните хотя бы одно поле визитки.');
-
 			var bytes = new TextEncoder().encode(content).length;
 			if (bytes > 2953)
 				throw new Error('визитка занимает ' + bytes + ' байт, а QR-код вмещает не более 2953.');
