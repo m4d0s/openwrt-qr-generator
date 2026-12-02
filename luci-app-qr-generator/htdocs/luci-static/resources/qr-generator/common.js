@@ -20,7 +20,8 @@ var callStatus = rpc.declare({
 var callGenerate = rpc.declare({
 	object: 'luci.qr-generator',
 	method: 'generate_typed',
-	params: [ 'kind', 'content', 'size', 'level' ]
+	params: [ 'kind', 'content', 'size', 'level' ],
+	reject: true
 });
 
 var callWifiList = rpc.declare({
@@ -32,7 +33,8 @@ var callWifiList = rpc.declare({
 var callWifiGenerate = rpc.declare({
 	object: 'luci.qr-generator',
 	method: 'wifi_generate',
-	params: [ 'id', 'size', 'level' ]
+	params: [ 'id', 'size', 'level' ],
+	reject: true
 });
 
 /* Обязательное «тихое» поле вокруг QR-кода, в модулях */
