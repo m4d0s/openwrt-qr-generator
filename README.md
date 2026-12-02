@@ -7,7 +7,7 @@ LuCI-приложение для OpenWrt: QR-коды для Wi-Fi точек д
 
 ```
 luci-app-qr-generator/
-├── Makefile                                   — пакет LuCI (PKG_VERSION=1.3.1)
+├── Makefile                                   — пакет LuCI (PKG_VERSION=1.3.3)
 ├── htdocs/luci-static/resources/
 │   ├── qr-generator/common.js                 — общий код (rpc, элементы формы, вывод результата)
 │   └── view/qr-generator/*.js                 — страницы: wifi, text, url, email, vcard
@@ -32,13 +32,13 @@ luci-app-qr-generator/
 OpenWrt 25.12 и новее (apk):
 
 ```
-apk add --allow-untrusted /tmp/luci-app-qr-generator-1.3.1-r1.apk
+apk add --allow-untrusted /tmp/luci-app-qr-generator-1.3.3-r1.apk
 ```
 
 OpenWrt 24.10 (opkg):
 
 ```
-opkg install /tmp/luci-app-qr-generator_1.3.1-r1_all.ipk
+opkg install /tmp/luci-app-qr-generator_1.3.3-r1_all.ipk
 ```
 
 После установки, если страница не появилась:
@@ -72,8 +72,8 @@ rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/
 ## Выпуск релиза
 
 Версии имеют вид `X.Y.Z`, суффикс `-rN` в номере релиза не используется:
-- `Z` повышается после исправлений и незначительных изменений (1.3.1 → 1.3.2);
-- `Y` после более крупных изменений, `Z` при этом сбрасывается (1.3.2 → 1.4.0);
+- `Z` повышается после исправлений и незначительных изменений (1.3.3 → 1.3.4);
+- `Y` после более крупных изменений, `Z` при этом сбрасывается (1.3.4 → 1.4.0);
 - `X` только по решению владельца проекта.
 
 `PKG_RELEASE` в Makefile всегда `1`: OpenWrt требует это поле, поэтому в имени файла пакета остаётся `-r1`.
@@ -85,7 +85,7 @@ rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/
 3. Если такой тег уже есть (версию не поднимали), сборка пройдёт, а публикация будет пропущена с пометкой в логе.
 
 Вручную: **Actions → Build package → Run workflow**, ветка `main`, отметьте **release** (и при желании **draft**),
-или пуш тега: `git tag v1.3.1 && git push origin v1.3.1`.
+или пуш тега: `git tag v1.3.3 && git push origin v1.3.3`.
 
 ## Изменения
 
