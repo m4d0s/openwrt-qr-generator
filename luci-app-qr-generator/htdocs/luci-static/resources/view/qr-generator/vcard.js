@@ -107,7 +107,9 @@ function listEditor(rows, placeholder, inputType, types, defaultType, addLabel) 
 				children.push(sel);
 			}
 
-			var input = textInput(placeholder, inputType);
+			/* type="tel" многие темы LuCI не стилизуют (поле выглядит как голый браузерный input),
+			 * поэтому телефон — обычный text, а цифровую клавиатуру даёт inputmode="tel" */
+			var input = textInput(placeholder, inputType == 'tel' ? 'text' : inputType);
 			input.style.cssText = 'flex:1 1 0; width:auto; min-width:0; max-width:none; margin:0';
 			if (inputType == 'tel') {
 				input.setAttribute('inputmode', 'tel');
