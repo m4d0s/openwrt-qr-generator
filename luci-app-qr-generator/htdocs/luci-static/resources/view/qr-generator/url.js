@@ -16,14 +16,25 @@ var SCHEMES = [
 
 var SCHEME_RE = /^[a-z][a-z0-9+.\-]*:/i;
 
-/*
- * Экранируются только символы, ломающие параметры (% & = # + пробел и управляющие).
- * Кириллица остаётся как есть: телефоны её понимают, а %D0%BF… раздувает QR-код втрое.
- */
+/* В значениях параметров экранируются символы, которые иначе сломают их разбор */
 function encodePart(v) {
 	return String(v).replace(/[%&=#+\s\x00-\x1f\x7f]/g, function(ch) {
 		return encodeURIComponent(ch);
 	});
+}
+
+/*
+ * Приводим ссылку к виду, который поймёт любой сканер: кириллический домен — в punycode
+ * (сайт.рф → xn--80aswg.xn--p1ai), кириллица и спецсимволы в пути и параметрах — в %XX.
+ * Это делает стандартный URL браузера; уже закодированное (%D0%BF) повторно не кодируется.
+ */
+function normalizeUrl(u) {
+	try {
+		return new URL(u).href;
+	}
+	catch (e) {
+		return u;
+	}
 }
 
 function input(placeholder, style) {
@@ -61,7 +72,7 @@ function buildUrl(scheme, address, params) {
 		u += (u.indexOf('?') < 0 ? '?' : (/[?&]$/.test(u) ? '' : '&')) + query + hash;
 	}
 
-	return u;
+	return normalizeUrl(u);
 }
 
 return view.extend({
@@ -77,6 +88,7 @@ return view.extend({
 			SCHEMES.map(function(s) { return E('option', { 'value': s[0] }, s[1]); }));
 		var url = input('', 'flex:1 1 0; width:auto; min-width:0; max-width:none; margin:0');
 		var preview = E('div', { 'class': 'cbi-value-description', 'style': 'word-break:break-all' });
+		/* Предпросмотр — в читаемом виде (кириллица как есть), в QR-код идёт закодированная ссылка */
 		var paramBox = E('div', { 'style': 'margin-top:6px' });
 
 		function updatePlaceholder() {
@@ -85,8 +97,9 @@ return view.extend({
 		}
 
 		function updatePreview() {
-			var u = buildUrl(scheme.value, url.value, params);
-			preview.textContent = u ? 'Получится: ' + u : 'Выберите протокол и введите адрес, или «Своя» — для ссылки целиком.';
+			var u = buildUrl(scheme.value, url.value, params), shown = u;
+			try { shown = decodeURI(u); } catch (e) {}
+			preview.textContent = u ? 'Получится: ' + shown + (shown != u ? ' (в QR-коде — в закодированном виде)' : '') : 'Выберите протокол и введите адрес, или «Своя» — для ссылки целиком.';
 		}
 
 		/* Вставили ссылку с известным протоколом — переключаем список и оставляем в поле только адрес */

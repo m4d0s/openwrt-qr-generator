@@ -104,6 +104,8 @@ function buildVCard(version, c) {
 		/* Протокол из списка, если в адресе его ещё нет; «Своя» — как введено (без схемы — https://) */
 		if (!/^[a-z][a-z0-9+.\-]*:/i.test(v))
 			v = (u.type || 'https://') + v.replace(/^\/\//, '');
+		/* Кириллический домен — в punycode, кириллица и спецсимволы в пути — в %XX */
+		try { v = new URL(v).href; } catch (e) {}
 		lines.push('URL:' + v);
 	});
 
