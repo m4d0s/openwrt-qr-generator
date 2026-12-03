@@ -229,6 +229,13 @@ return view.extend({
 			qrc.statusWarning(available),
 
 			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, 'Параметры QR-кода'),
+				qrc.field('Версия vCard', versionSelect),
+				qrc.field('Размер', size),
+				qrc.field('Коррекция ошибок', level, 'Чем выше уровень, тем крупнее код, но тем лучше он читается при повреждении.')
+			]),
+
+			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'Контакт'),
 				qrc.field('Фамилия', last),
 				qrc.field('Имя', first),
@@ -243,13 +250,6 @@ return view.extend({
 				qrc.field('E-mail', listEditor(emails, 'ivan@example.com', 'email', EMAIL_TYPES, 'WORK', 'e-mail')),
 				qrc.field('Сайты', listEditor(urls, 'example.com', 'url', null, '', 'сайт')),
 				qrc.field('Заметка', note)
-			]),
-
-			E('div', { 'class': 'cbi-section' }, [
-				E('h3', {}, 'Параметры QR-кода'),
-				qrc.field('Версия vCard', versionSelect),
-				qrc.field('Размер', size),
-				qrc.field('Коррекция ошибок', level, 'Чем выше уровень, тем крупнее код, но тем лучше он читается при повреждении.')
 			]),
 
 			E('div', { 'class': 'cbi-page-actions' }, [ button ]),
