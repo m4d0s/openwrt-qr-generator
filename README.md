@@ -7,7 +7,7 @@ LuCI-приложение для OpenWrt: QR-коды для Wi-Fi точек д
 
 ```
 luci-app-qr-generator/
-├── Makefile                                   — пакет LuCI (PKG_VERSION=1.4.0)
+├── Makefile                                   — пакет LuCI (PKG_VERSION=1.5.0)
 ├── htdocs/luci-static/resources/
 │   ├── qr-generator/common.js                 — общий код (rpc, элементы формы, вывод результата)
 │   └── view/qr-generator/*.js                 — страницы: wifi, text, url, email, vcard
@@ -32,13 +32,13 @@ luci-app-qr-generator/
 OpenWrt 25.12 и новее (apk):
 
 ```
-apk add --allow-untrusted /tmp/luci-app-qr-generator-1.4.0-r1.apk
+apk add --allow-untrusted /tmp/luci-app-qr-generator-1.5.0-r1.apk
 ```
 
 OpenWrt 24.10 (opkg):
 
 ```
-opkg install /tmp/luci-app-qr-generator_1.4.0-r1_all.ipk
+opkg install /tmp/luci-app-qr-generator_1.5.0-r1_all.ipk
 ```
 
 После установки, если страница не появилась:
@@ -85,7 +85,7 @@ rm -f /tmp/luci-indexcache.*; rm -rf /tmp/luci-modulecache/
 3. Если такой тег уже есть (версию не поднимали), сборка пройдёт, а публикация будет пропущена с пометкой в логе.
 
 Вручную: **Actions → Build package → Run workflow**, ветка `main`, отметьте **release** (и при желании **draft**),
-или пуш тега: `git tag v1.4.0 && git push origin v1.4.0`.
+или пуш тега: `git tag v1.5.0 && git push origin v1.5.0`.
 
 ## Изменения
 
