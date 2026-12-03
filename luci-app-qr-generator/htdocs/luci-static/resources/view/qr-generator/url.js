@@ -7,9 +7,6 @@ var SCHEMES = [
 	[ 'https://', 'https://', 'example.com/page' ],
 	[ 'http://', 'http://', 'example.com/page' ],
 	[ 'ftp://', 'ftp://', 'ftp.example.com/file.zip' ],
-	[ 'mailto:', 'mailto:', 'ivan@example.com' ],
-	[ 'tel:', 'tel:', '+79001234567' ],
-	[ 'sms:', 'sms:', '+79001234567' ],
 	[ 'geo:', 'geo:', '55.7558,37.6173' ],
 	[ '', 'Своя', 'https://example.com/page?a=1' ]
 ];
@@ -49,7 +46,7 @@ function buildUrl(scheme, address, params) {
 
 	if (scheme) {
 		/* Вставили ссылку целиком — протокол уже есть, второй не добавляем */
-		var known = SCHEMES.some(function(s) { return s[0] && u.toLowerCase().indexOf(s[0]) == 0; });
+		var known = /^[a-z][a-z0-9+.\-]*:\/\//i.test(u) || /^(mailto|tel|sms|smsto|geo|magnet|tg|data):/i.test(u);
 		if (!known)
 			u = scheme + u.replace(/^\/\//, '');
 	}

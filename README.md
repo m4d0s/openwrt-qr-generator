@@ -1,6 +1,6 @@
 # luci-app-qr-generator
 
-LuCI-приложение для OpenWrt: QR-коды для Wi-Fi точек доступа роутера, текста, ссылок, e-mail и визиток (vCard).
+LuCI-приложение для OpenWrt: QR-коды для Wi-Fi точек доступа роутера, текста, ссылок, e-mail, звонков и SMS, визиток (vCard).
 Меню: **Службы → QR Code Generator**.
 
 ## Структура
