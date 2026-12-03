@@ -51,9 +51,22 @@
 			]
 		}
 	},
+	"admin/services/qr-generator/phone": {
+		"title": "Телефон",
+		"order": 4,
+		"action": {
+			"type": "view",
+			"path": "qr-generator/phone"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-qr-generator"
+			]
+		}
+	},
 	"admin/services/qr-generator/wifi": {
 		"title": "Wi-Fi",
-		"order": 4,
+		"order": 5,
 		"action": {
 			"type": "view",
 			"path": "qr-generator/wifi"
@@ -66,7 +79,7 @@
 	},
 	"admin/services/qr-generator/vcard": {
 		"title": "Визитка",
-		"order": 5,
+		"order": 6,
 		"action": {
 			"type": "view",
 			"path": "qr-generator/vcard"

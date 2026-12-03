@@ -3,6 +3,7 @@
 'require qr-generator.common as qrc';
 
 var PHONE_TYPES = [ [ 'CELL', 'Мобильный' ], [ 'WORK', 'Рабочий' ], [ 'HOME', 'Домашний' ], [ 'FAX', 'Факс' ] ];
+var URL_SCHEMES = [ [ 'https://', 'https://' ], [ 'http://', 'http://' ], [ '', 'Своя' ] ];
 var EMAIL_TYPES = [ [ 'WORK', 'Рабочий' ], [ 'HOME', 'Личный' ] ];
 
 var BS = String.fromCharCode(92);	/* обратный слеш */
@@ -100,8 +101,11 @@ function buildVCard(version, c) {
 	c.urls.forEach(function(u) {
 		var v = u.value.trim();
 		if (!v) return;
+		/* Протокол из списка, если в адресе его ещё нет; «Своя» — как введено (без схемы — https://) */
 		if (!/^[a-z][a-z0-9+.\-]*:/i.test(v))
-			v = 'https://' + v;
+			v = (u.type || 'https://') + v.replace(/^\/\//, '');
+		/* Кириллический домен — в punycode, кириллица и спецсимволы в пути — в %XX */
+		try { v = new URL(v).href; } catch (e) {}
 		lines.push('URL:' + v);
 	});
 
@@ -289,7 +293,7 @@ return view.extend({
 
 		var phones = [ { type: 'CELL', value: '' } ];
 		var emails = [ { type: 'WORK', value: '' } ];
-		var urls = [ { type: '', value: '' } ];
+		var urls = [ { type: 'https://', value: '' } ];
 
 		var size = qrc.sizeSelect();
 		var level = qrc.levelSelect();
@@ -399,7 +403,7 @@ return view.extend({
 				E('h3', {}, 'Связь'),
 				qrc.field('Телефоны', listEditor(phones, '+7 900 123-45-67', 'tel', PHONE_TYPES, 'CELL', 'телефон')),
 				qrc.field('E-mail', listEditor(emails, 'ivan@example.com', 'email', EMAIL_TYPES, 'WORK', 'e-mail')),
-				qrc.field('Сайты', listEditor(urls, 'example.com', 'url', null, '', 'сайт')),
+				qrc.field('Сайты', listEditor(urls, 'example.com', 'url', URL_SCHEMES, 'https://', 'сайт')),
 				qrc.field('Telegram', telegram),
 				qrc.field('WhatsApp', whatsapp, 'Номер с кодом страны. Мессенджеры записываются ссылками t.me и wa.me — их открывает любой телефон.'),
 				qrc.field('Заметка', note)
